@@ -309,8 +309,9 @@
                     </div>
 
                     <!-- Checkout Form (Data Pemesan, Metode Antar, Pembayaran) -->
-                    <form action="{{ route('customer.checkout') }}" method="POST" id="checkoutForm" @submit="if (isTenantClosed || isTimeCritical || isTimePassed || isAirsideVisitorBlocked) { $event.preventDefault(); return false; }" class="space-y-6">
+                    <form action="{{ route('customer.checkout') }}" method="POST" id="checkoutForm" @submit="if (isTenantClosed || isTimeBlocked || isAirsideVisitorBlocked) { $event.preventDefault(); return false; }" class="space-y-6">
                         @csrf
+                        <input type="hidden" name="confirm_tight_boarding" :value="confirmedTightBoarding ? '1' : '0'">
                         
                         @if ($errors->any())
                         <div class="bg-rose-50 border border-rose-200 text-rose-700 p-5 rounded-3xl text-sm font-bold shadow-sm">
@@ -613,26 +614,103 @@
                                     </div>
                                 </div>
 
-                                <!-- Critical Warning Boarding Time (< minBoardingMinutes) -->
-                                <div x-show="isTimeCritical && !isTimePassed" class="p-4 bg-rose-50 rounded-2xl border-2 border-rose-300 flex items-start space-x-3 shadow-sm animate-fade-in" style="display: none;">
-                                    <div class="bg-rose-100 p-2 rounded-xl shrink-0 text-rose-600 mt-0.5 shadow-2xs">
-                                        <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" /></svg>
+                                <!-- Critical Warning Boarding Time (< minBoardingMinutes) + Slide Konfirmasi -->
+                                <div x-show="isTimeCritical && !isTimePassed"
+                                     class="p-4 rounded-2xl border-2 transition-colors shadow-sm animate-fade-in space-y-3"
+                                     :class="confirmedTightBoarding ? 'bg-amber-50/70 border-amber-300' : 'bg-rose-50 border-rose-300'"
+                                     style="display: none;">
+                                    <div class="flex items-start space-x-3">
+                                        <div class="p-2 rounded-xl shrink-0 mt-0.5 shadow-2xs"
+                                             :class="confirmedTightBoarding ? 'bg-amber-100 text-amber-700' : 'bg-rose-100 text-rose-600'">
+                                            <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" /></svg>
+                                        </div>
+                                        <div>
+                                            <h5 class="text-xs font-black uppercase tracking-wider"
+                                                :class="confirmedTightBoarding ? 'text-amber-900' : 'text-rose-900'">
+                                                Perhatian: Waktu Boarding Sangat Dekat (&lt; <span x-text="minBoardingMinutes">45</span> Menit)!
+                                            </h5>
+                                            <p class="text-xs font-medium leading-relaxed mt-0.5"
+                                               :class="confirmedTightBoarding ? 'text-amber-800' : 'text-rose-800'">
+                                                Dapur membutuhkan waktu penyiapan makanan dan pengantaran minimal <strong x-text="minBoardingMinutes">45</strong> menit sebelum gerbang pesawat ditutup. Pesanan di bawah <span x-text="minBoardingMinutes">45</span> menit berisiko terlambat dan <strong>tidak ada refund</strong>.
+                                            </p>
+                                        </div>
                                     </div>
-                                    <div>
-                                        <h5 class="text-xs font-black text-rose-900 uppercase tracking-wider">Perhatian: Waktu Boarding Sangat Dekat (&lt; <span x-text="minBoardingMinutes">15</span> Menit)!</h5>
-                                        <p class="text-xs text-rose-800 font-medium leading-relaxed mt-0.5">
-                                            Dapur membutuhkan waktu penyiapan makanan minimal <strong x-text="minBoardingMinutes">15</strong> menit dan gerbang pesawat ditutup sebelum keberangkatan. Sistem tidak mengizinkan pemesanan dengan waktu boarding kurang dari <span x-text="minBoardingMinutes">15</span> menit demi mencegah risiko tertinggal penerbangan.
-                                        </p>
+
+                                    <!-- Slide Pesawat Konfirmasi Lanjutkan Pesanan -->
+                                    <div class="bg-white/95 rounded-xl p-3.5 border border-rose-200/80 space-y-2.5">
+                                        <div class="flex items-center justify-between gap-2">
+                                            <p class="text-xs font-extrabold text-slate-900">Apakah Anda tetap mau melanjutkan pesanan?</p>
+                                            <button type="button"
+                                                    x-show="confirmedTightBoarding"
+                                                    @click="confirmedTightBoarding = false; slideProgress = 0;"
+                                                    class="text-[11px] font-bold text-rose-600 hover:text-rose-800 underline cursor-pointer"
+                                                    style="display: none;">
+                                                Kunci Ulang
+                                            </button>
+                                        </div>
+
+                                        <div x-ref="slideTrack"
+                                             @mousemove.window="onSlideMove($event, $refs.slideTrack)"
+                                             @touchmove.window="onSlideMove($event, $refs.slideTrack)"
+                                             @mouseup.window="endSlide()"
+                                             @touchend.window="endSlide()"
+                                             class="relative h-12 w-full rounded-full border overflow-hidden select-none touch-none transition-colors duration-300"
+                                             :class="confirmedTightBoarding ? 'bg-emerald-500 border-emerald-600' : 'bg-rose-100/80 border-rose-200'">
+
+                                            <!-- Progress Fill -->
+                                            <div class="absolute inset-y-0 left-0 transition-all"
+                                                 :class="isSliding ? 'duration-0' : 'duration-300'"
+                                                 :style="'width: ' + (confirmedTightBoarding ? 100 : slideProgress) + '%'"
+                                                 style="background: linear-gradient(to right, #f59e0b, #10b981);"></div>
+
+                                            <!-- Label -->
+                                            <div class="absolute inset-0 flex items-center justify-center pointer-events-none px-12">
+                                                <span x-show="!confirmedTightBoarding"
+                                                      class="text-[11px] sm:text-xs font-extrabold text-rose-800 tracking-wide transition-opacity"
+                                                      :style="'opacity: ' + Math.max(0.15, 1 - (slideProgress / 75))">
+                                                    Geser pesawat ke kanan untuk lanjut &rarr;
+                                                </span>
+                                                <span x-show="confirmedTightBoarding"
+                                                      class="text-[11px] sm:text-xs font-black text-white tracking-wide"
+                                                      style="display: none;">
+                                                    ✓ Konfirmasi Aktif — Checkout Terbuka
+                                                </span>
+                                            </div>
+
+                                            <!-- Draggable Airplane Handle -->
+                                            <div @mousedown.prevent="startSlide($event, $refs.slideTrack)"
+                                                 @touchstart.prevent="startSlide($event, $refs.slideTrack)"
+                                                 class="absolute top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-white shadow-md flex items-center justify-center border border-slate-200/80 transition-all"
+                                                 :class="[
+                                                     confirmedTightBoarding ? 'cursor-default text-emerald-600' : 'cursor-grab active:cursor-grabbing text-[#005ea2] hover:scale-105',
+                                                     isSliding ? 'duration-0' : 'duration-300'
+                                                 ]"
+                                                 :style="'left: calc(' + (confirmedTightBoarding ? 100 : slideProgress) + '% - ' + ((confirmedTightBoarding ? 100 : slideProgress) * 0.44) + 'px + 2px)'">
+                                                <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 rotate-90" viewBox="0 0 24 24" fill="currentColor">
+                                                    <path d="M21 16v-2l-8-5V3.5c0-.83-.67-1.5-1.5-1.5S10 2.67 10 3.5V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5l8 2.5z"/>
+                                                </svg>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <!-- Slide Panel Terbuka saat Dikonfirmasi -->
+                                    <div x-show="confirmedTightBoarding"
+                                         x-transition:enter="transition ease-out duration-200"
+                                         x-transition:enter-start="opacity-0 -translate-y-1"
+                                         x-transition:enter-end="opacity-100 translate-y-0"
+                                         class="bg-emerald-50 border border-emerald-200 rounded-xl px-3.5 py-2.5 text-[11px] text-emerald-800 font-semibold leading-relaxed"
+                                         style="display: none;">
+                                        Akses checkout telah dibuka. Anda menyetujui pemesanan tetap diproses tanpa garansi refund apabila pesanan terlambat diambil. Silakan klik tombol <strong>Pesan &amp; Lanjut Bayar</strong>.
                                     </div>
                                 </div>
 
-                                <!-- Soft Warning Boarding Time (15 - 30 menit) -->
+                                <!-- Soft Warning Boarding Time (45 - 60 menit) -->
                                 <div x-show="isTimeWarning && !isTimeCritical && !isTimePassed" class="p-4 bg-amber-50 rounded-2xl border border-amber-200 flex items-start space-x-3 shadow-sm animate-fade-in" style="display: none;">
                                     <div class="bg-amber-100 p-1.5 rounded-xl shrink-0 text-amber-700 mt-0.5">
                                         <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
                                     </div>
                                     <p class="text-xs text-amber-800 font-medium leading-relaxed">
-                                        Waktu boarding tersisa <span class="font-extrabold text-amber-900">kurang dari 30 menit, tidak ada refund</span> jika pesanan terlambat diambil. Segera selesaikan transaksi agar pesanan Anda dapat langsung diproses prioritas oleh dapur restoran.
+                                        Waktu boarding tersisa <span class="font-extrabold text-amber-900">kurang dari <span x-text="warnBoardingMinutes">60</span> menit, tidak ada refund</span> jika pesanan terlambat diambil. Segera selesaikan transaksi agar pesanan Anda dapat langsung diproses prioritas oleh dapur restoran.
                                     </p>
                                 </div>
 
@@ -843,14 +921,14 @@
                         <div class="mt-6">
                             <button type="submit" 
                                     form="checkoutForm" 
-                                    :disabled="isTenantClosed || isTimeCritical || isTimePassed || isAirsideVisitorBlocked" 
+                                    :disabled="isTenantClosed || isTimeBlocked || isAirsideVisitorBlocked" 
                                     class="w-full text-white font-black py-4 px-6 rounded-2xl text-sm uppercase tracking-wider transition-all flex items-center justify-center space-x-2 relative overflow-hidden group shadow-lg"
-                                    :class="(isTenantClosed || isTimeCritical || isTimePassed || isAirsideVisitorBlocked) 
+                                    :class="(isTenantClosed || isTimeBlocked || isAirsideVisitorBlocked) 
                                         ? 'bg-rose-600/80 cursor-not-allowed opacity-75 shadow-none' 
                                         : 'bg-gradient-to-r from-[#003b66] to-[#005ea2] hover:from-[#002f54] hover:to-[#004a80] shadow-blue-500/25 active:scale-[0.98] cursor-pointer'"
-                                    :style="(isTenantClosed || isTimeCritical || isTimePassed || isAirsideVisitorBlocked) ? 'background-color: #e11d48;' : 'background: linear-gradient(to right, #003b66, #005ea2); background-color: #005ea2;'">
+                                    :style="(isTenantClosed || isTimeBlocked || isAirsideVisitorBlocked) ? 'background-color: #e11d48;' : 'background: linear-gradient(to right, #003b66, #005ea2); background-color: #005ea2;'">
                                 <span class="relative z-10 flex items-center justify-center">
-                                    <template x-if="!isTenantClosed && !isTimeCritical && !isTimePassed && !isAirsideVisitorBlocked">
+                                    <template x-if="!isTenantClosed && !isTimeBlocked && !isAirsideVisitorBlocked">
                                         <span class="flex items-center">
                                             Pesan & Lanjut Bayar
                                             <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 ml-2 group-hover:translate-x-1 transition-transform" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M14 5l7 7m0 0l-7 7m7-7H3" /></svg>
@@ -874,14 +952,14 @@
                                             Waktu Boarding Sudah Terlewat
                                         </span>
                                     </template>
-                                    <template x-if="!isTenantClosed && isTimeCritical && !isTimePassed && !isAirsideVisitorBlocked">
+                                    <template x-if="!isTenantClosed && isTimeBlocked && !isTimePassed && !isAirsideVisitorBlocked">
                                         <span class="flex items-center text-white">
                                             <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 mr-2" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" /></svg>
                                             Waktu Boarding Terlalu Dekat
                                         </span>
                                     </template>
                                 </span>
-                                <div x-show="!isTenantClosed && !isTimeCritical && !isTimePassed && !isAirsideVisitorBlocked" class="shine-effect"></div>
+                                <div x-show="!isTenantClosed && !isTimeBlocked && !isAirsideVisitorBlocked" class="shine-effect"></div>
                             </button>
                         </div>
                     </div>
@@ -898,13 +976,13 @@
                 </div>
                 <button type="submit" 
                         form="checkoutForm" 
-                        :disabled="isTenantClosed || isTimeCritical || isTimePassed || isAirsideVisitorBlocked" 
+                        :disabled="isTenantClosed || isTimeBlocked || isAirsideVisitorBlocked" 
                         class="flex-1 text-white font-black py-3.5 px-4 rounded-2xl text-xs uppercase tracking-wider transition-all flex items-center justify-center space-x-1.5"
-                        :class="(isTenantClosed || isTimeCritical || isTimePassed || isAirsideVisitorBlocked) 
+                        :class="(isTenantClosed || isTimeBlocked || isAirsideVisitorBlocked) 
                             ? 'bg-rose-600/80 cursor-not-allowed opacity-75 shadow-none' 
                             : 'bg-gradient-to-r from-[#003b66] to-[#005ea2] shadow-md shadow-blue-500/20 active:scale-[0.98] cursor-pointer'"
-                        :style="(!isTenantClosed && !isTimeCritical && !isTimePassed && !isAirsideVisitorBlocked) ? 'background: linear-gradient(to right, #003b66, #005ea2); background-color: #005ea2;' : 'background-color: #e11d48;'">
-                    <template x-if="!isTenantClosed && !isTimeCritical && !isTimePassed && !isAirsideVisitorBlocked">
+                        :style="(!isTenantClosed && !isTimeBlocked && !isAirsideVisitorBlocked) ? 'background: linear-gradient(to right, #003b66, #005ea2); background-color: #005ea2;' : 'background-color: #e11d48;'">
+                    <template x-if="!isTenantClosed && !isTimeBlocked && !isAirsideVisitorBlocked">
                         <span class="flex items-center space-x-1.5">
                             <span>Lanjut Bayar</span>
                             <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M14 5l7 7m0 0l-7 7m7-7H3" /></svg>
@@ -928,7 +1006,7 @@
                             <span class="truncate">Waktu Sudah Terlewat</span>
                         </span>
                     </template>
-                    <template x-if="!isTenantClosed && isTimeCritical && !isTimePassed && !isAirsideVisitorBlocked">
+                    <template x-if="!isTenantClosed && isTimeBlocked && !isTimePassed && !isAirsideVisitorBlocked">
                         <span class="flex items-center space-x-1 text-white">
                             <svg xmlns="http://www.w3.org/2000/svg" class="h-3.5 w-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" /></svg>
                             <span class="truncate">Waktu Boarding Terlalu Dekat</span>
@@ -1175,6 +1253,45 @@
         </div>
         @endif
 
+        <!-- Modal Konfirmasi Waktu Boarding (< 60 Menit) -->
+        <div x-show="showBoardingConfirmModal"
+             x-cloak
+             class="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs"
+             style="display: none;">
+            <div @click.away="showBoardingConfirmModal = false"
+                 class="bg-white rounded-3xl max-w-md w-full p-6 sm:p-7 shadow-2xl border border-slate-200 space-y-5 animate-fade-in">
+                <div class="flex items-start space-x-3.5">
+                    <div class="w-11 h-11 rounded-2xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+                        </svg>
+                    </div>
+                    <div>
+                        <h3 class="text-base sm:text-lg font-black text-slate-900 leading-snug">Konfirmasi Melanjutkan Pesanan</h3>
+                        <p class="text-xs sm:text-sm text-slate-600 font-medium mt-1.5 leading-relaxed">
+                            Waktu boarding Anda tersisa <strong class="text-amber-800">kurang dari <span x-text="warnBoardingMinutes">60</span> menit</strong>. Pesanan yang terlambat diambil <strong class="text-slate-800">tidak dapat di-refund</strong>.
+                        </p>
+                        <p class="text-xs sm:text-sm text-slate-800 font-bold mt-2.5">
+                            Apakah Anda tetap mau melanjutkan pesanan?
+                        </p>
+                    </div>
+                </div>
+                <div class="flex flex-col-reverse sm:flex-row gap-2.5 pt-2">
+                    <button type="button"
+                            @click="showBoardingConfirmModal = false"
+                            class="flex-1 py-3 px-4 rounded-2xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 text-xs font-extrabold uppercase tracking-wider transition-colors cursor-pointer">
+                        Batal / Ubah Jadwal
+                    </button>
+                    <button type="button"
+                            @click="confirmedTightBoarding = true; showBoardingConfirmModal = false; $nextTick(() => document.getElementById('checkoutForm').submit())"
+                            class="flex-1 py-3 px-4 rounded-2xl bg-gradient-to-r from-[#003b66] to-[#005ea2] hover:from-[#002f54] hover:to-[#004a80] text-white text-xs font-black uppercase tracking-wider shadow-lg shadow-blue-500/25 transition-all cursor-pointer"
+                            style="background: linear-gradient(to right, #003b66, #005ea2); background-color: #005ea2;">
+                        Ya, Lanjutkan Pesanan
+                    </button>
+                </div>
+            </div>
+        </div>
+
     </main>
 
     <!-- Official FlyDine Corporate Footer -->
@@ -1233,6 +1350,10 @@
                 loadingItemId: null,
                 isClearing: false,
                 errorMessage: '',
+                confirmedTightBoarding: false,
+                slideProgress: 0,
+                isSliding: false,
+                showBoardingConfirmModal: false,
 
                 lookupCustomerByPhone() {
                     const raw = (this.phoneNumber || '').trim();
@@ -1293,6 +1414,40 @@
                     this.fetchLocations();
                     this.handleCustomerTypeChange();
                     this.syncNavbarBadge();
+                    this.$watch('boardingTime', () => {
+                        this.confirmedTightBoarding = false;
+                        this.slideProgress = 0;
+                        this.isSliding = false;
+                    });
+                },
+                startSlide(e, trackEl) {
+                    if (this.confirmedTightBoarding || !trackEl) return;
+                    this.isSliding = true;
+                    this.onSlideMove(e, trackEl);
+                },
+                onSlideMove(e, trackEl) {
+                    if (!this.isSliding || this.confirmedTightBoarding || !trackEl) return;
+                    const clientX = e.touches && e.touches.length ? e.touches[0].clientX : e.clientX;
+                    if (typeof clientX !== 'number') return;
+                    const rect = trackEl.getBoundingClientRect();
+                    const handleSize = 44;
+                    const maxTravel = rect.width - handleSize;
+                    if (maxTravel <= 0) return;
+                    const offset = Math.max(0, Math.min(maxTravel, clientX - rect.left - (handleSize / 2)));
+                    const pct = Math.round((offset / maxTravel) * 100);
+                    this.slideProgress = pct;
+                    if (pct >= 90) {
+                        this.slideProgress = 100;
+                        this.confirmedTightBoarding = true;
+                        this.isSliding = false;
+                    }
+                },
+                endSlide() {
+                    if (!this.isSliding) return;
+                    this.isSliding = false;
+                    if (!this.confirmedTightBoarding) {
+                        this.slideProgress = 0;
+                    }
                 },
 
                 handleCustomerTypeChange() {
@@ -1362,7 +1517,10 @@
                         const prep = parseInt(item.preparation_time || 15, 10);
                         return (!isNaN(prep) && prep > max) ? prep : max;
                     }, 15);
-                    return Math.max(15, maxPrep);
+                    return Math.max(45, maxPrep);
+                },
+                get warnBoardingMinutes() {
+                    return Math.max(60, this.minBoardingMinutes + 15);
                 },
                 get boardingDiff() {
                     if (this.customerType !== 'penumpang' || !this.boardingTime) return null;
@@ -1383,7 +1541,7 @@
                     }
 
                     const minReq = this.minBoardingMinutes;
-                    const warnReq = Math.max(30, minReq + 10);
+                    const warnReq = this.warnBoardingMinutes;
 
                     return {
                         diff: diffInMinutes,
@@ -1395,6 +1553,9 @@
                 },
                 get isTimeCritical() {
                     return this.boardingDiff ? (this.boardingDiff.isCritical || this.boardingDiff.isPassed) : false;
+                },
+                get isTimeBlocked() {
+                    return this.isTimePassed || (this.isTimeCritical && !this.confirmedTightBoarding);
                 },
                 get isTimeWarning() {
                     return this.boardingDiff ? this.boardingDiff.isWarning : false;

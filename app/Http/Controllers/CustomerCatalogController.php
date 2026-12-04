@@ -806,9 +806,9 @@ class CustomerCatalogController extends Controller
         }
         session()->put('cart', $cart);
 
-        $minBoardingMinutes = max(15, $maxPrepTime);
+        $minBoardingMinutes = max(45, $maxPrepTime);
 
-        // Validasi SLA Waktu Boarding untuk Penumpang (Minimal >= max(15, preparation_time) menit dari sekarang)
+        // Validasi SLA Waktu Boarding untuk Penumpang (Minimal >= max(45, preparation_time) menit dari sekarang)
         $boardingDateTime = null;
         if ($request->customer_type === 'penumpang') {
             $nowCarbon = now()->setTimezone('Asia/Jakarta');
@@ -832,9 +832,9 @@ class CustomerCatalogController extends Controller
                 ]);
             }
 
-            if ($diffMinutes < $minBoardingMinutes) {
+            if ($diffMinutes < $minBoardingMinutes && !$request->boolean('confirm_tight_boarding')) {
                 return redirect()->back()->withInput()->withErrors([
-                    'boarding_time' => "Waktu boarding terlalu dekat (kurang dari {$minBoardingMinutes} menit dari sekarang). Dapur membutuhkan waktu penyiapan makanan minimal {$minBoardingMinutes} menit dan gerbang keberangkatan pesawat ditutup sebelum lepas landas."
+                    'boarding_time' => "Waktu boarding terlalu dekat (kurang dari {$minBoardingMinutes} menit dari sekarang). Silakan aktifkan konfirmasi lanjutkan pesanan jika Anda tetap ingin memesan."
                 ]);
             }
         }
